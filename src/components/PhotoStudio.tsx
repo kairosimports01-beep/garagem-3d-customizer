@@ -167,7 +167,7 @@ export function PhotoStudio({ onSwitchTo3D }: PhotoStudioProps) {
               className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-900/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 backdrop-blur-xl transition cursor-pointer"
             >
               <Layers className="h-3.5 w-3.5 text-blue-400" />
-              Modo Estúdio 3D (4 Carros)
+              Estúdio 3D Real (.GLB)
             </button>
             <button
               type="button"
