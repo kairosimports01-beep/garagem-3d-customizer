@@ -1,8 +1,189 @@
 import * as THREE from 'three';
 import type { BuiltCarModel, WrapZone } from '../../types/car';
 import { createEmptyZoneMap, type CarMaterialLibrary } from '../materials';
+import {
+  createCurvedWindshield,
+  createLoftedCarBody,
+  createSurfacePatch,
+  createWheelWellArch,
+  type BodyStation,
+  type WheelCutout,
+} from '../carSculptor';
+import {
+  createEmblemTexture,
+  createGrilleTexture,
+  createHeadlightTexture,
+  createTaillightTexture,
+} from '../detailTextures';
 
-interface ExtrudeProfileOptions {
+// Blueprint real — Chevrolet Onix RS (2023 Hatch Turbo)
+// Comprimento: 4.16m (z de -2.00 a +2.16), Largura: 1.73m (halfWidth máx ~0.865), Altura: 1.47m
+// Entre-eixos: 2.55m (FRONT_AXLE_Z = +1.28, REAR_AXLE_Z = -1.27)
+const FRONT_AXLE_Z = 1.28;
+const REAR_AXLE_Z = -1.27;
+const TRACK_HALF_X = 0.76;
+const WHEEL_RADIUS = 0.31;
+const WHEEL_WIDTH = 0.205;
+
+const ONIX_RS_STATIONS: BodyStation[] = [
+  // Traseira hatch moderna (~33°) com ombros largos
+  {
+    z: -1.97,
+    yBottom: 0.30,
+    yBelt: 0.90,
+    yRoof: 0.92,
+    halfWidthBottom: 0.72,
+    halfWidthBelt: 0.77,
+    halfWidthRoof: 0.68,
+    crownY: 0.018,
+    sideBulge: 0.024,
+  },
+  {
+    z: -1.86,
+    yBottom: 0.25,
+    yBelt: 0.96,
+    yRoof: 1.01,
+    halfWidthBottom: 0.78,
+    halfWidthBelt: 0.825,
+    halfWidthRoof: 0.70,
+    crownY: 0.024,
+    sideBulge: 0.032,
+  },
+  {
+    z: -1.62,
+    yBottom: 0.24,
+    yBelt: 0.98,
+    yRoof: 1.19,
+    halfWidthBottom: 0.81,
+    halfWidthBelt: 0.84,
+    halfWidthRoof: 0.64,
+    crownY: 0.028,
+    sideBulge: 0.036,
+  },
+  // Topo coluna C / início do teto bi-tom
+  {
+    z: -1.35,
+    yBottom: 0.24,
+    yBelt: 0.975,
+    yRoof: 1.385,
+    halfWidthBottom: 0.815,
+    halfWidthBelt: 0.84,
+    halfWidthRoof: 0.59,
+    crownY: 0.032,
+    sideBulge: 0.036,
+  },
+  // Teto arqueado (atinge 1.47m no centro com crownY)
+  {
+    z: -0.82,
+    yBottom: 0.22,
+    yBelt: 0.96,
+    yRoof: 1.43,
+    halfWidthBottom: 0.81,
+    halfWidthBelt: 0.835,
+    halfWidthRoof: 0.585,
+    crownY: 0.036,
+    sideBulge: 0.035,
+  },
+  {
+    z: -0.18,
+    yBottom: 0.22,
+    yBelt: 0.935,
+    yRoof: 1.435,
+    halfWidthBottom: 0.81,
+    halfWidthBelt: 0.835,
+    halfWidthRoof: 0.585,
+    crownY: 0.035,
+    sideBulge: 0.035,
+  },
+  // Topo do para-brisa (~59° de inclinação)
+  {
+    z: 0.26,
+    yBottom: 0.22,
+    yBelt: 0.92,
+    yRoof: 1.405,
+    halfWidthBottom: 0.81,
+    halfWidthBelt: 0.835,
+    halfWidthRoof: 0.595,
+    crownY: 0.030,
+    sideBulge: 0.034,
+  },
+  {
+    z: 0.64,
+    yBottom: 0.23,
+    yBelt: 0.91,
+    yRoof: 1.16,
+    halfWidthBottom: 0.815,
+    halfWidthBelt: 0.838,
+    halfWidthRoof: 0.65,
+    crownY: 0.028,
+    sideBulge: 0.035,
+  },
+  // Base do para-brisa / início do capô (~14° de inclinação)
+  {
+    z: 1.00,
+    yBottom: 0.24,
+    yBelt: 0.905,
+    yRoof: 0.915,
+    halfWidthBottom: 0.82,
+    halfWidthBelt: 0.84,
+    halfWidthRoof: 0.74,
+    crownY: 0.032,
+    sideBulge: 0.036,
+  },
+  {
+    z: 1.42,
+    yBottom: 0.24,
+    yBelt: 0.84,
+    yRoof: 0.855,
+    halfWidthBottom: 0.82,
+    halfWidthBelt: 0.835,
+    halfWidthRoof: 0.73,
+    crownY: 0.035,
+    sideBulge: 0.036,
+  },
+  {
+    z: 1.84,
+    yBottom: 0.24,
+    yBelt: 0.74,
+    yRoof: 0.755,
+    halfWidthBottom: 0.79,
+    halfWidthBelt: 0.805,
+    halfWidthRoof: 0.69,
+    crownY: 0.030,
+    sideBulge: 0.030,
+  },
+  // Nariz esportivo / para-choque dianteiro
+  {
+    z: 2.04,
+    yBottom: 0.25,
+    yBelt: 0.66,
+    yRoof: 0.67,
+    halfWidthBottom: 0.73,
+    halfWidthBelt: 0.745,
+    halfWidthRoof: 0.62,
+    crownY: 0.022,
+    sideBulge: 0.022,
+  },
+  {
+    z: 2.12,
+    yBottom: 0.29,
+    yBelt: 0.59,
+    yRoof: 0.595,
+    halfWidthBottom: 0.64,
+    halfWidthBelt: 0.66,
+    halfWidthRoof: 0.54,
+    crownY: 0.015,
+    sideBulge: 0.015,
+  },
+];
+
+// Recortes de caixa de roda dimensionados para folga limpa sobre o pneu (WHEEL_RADIUS = 0.31)
+const ONIX_RS_WHEEL_CUTOUTS: WheelCutout[] = [
+  { z: FRONT_AXLE_Z, radius: 0.415 },
+  { z: REAR_AXLE_Z, radius: 0.415 },
+];
+
+interface ExtrudeOptions {
   depth: number;
   bevelEnabled?: boolean;
   bevelThickness?: number;
@@ -11,68 +192,131 @@ interface ExtrudeProfileOptions {
   curveSegments?: number;
 }
 
-/**
- * Extruda um perfil 2D desenhado no plano (Z, Y) ao longo do eixo X,
- * centralizado em X = 0.
- * Convenção do Shape: x2d -> +Z (frente), y2d -> +Y (altura).
- */
-function createSideExtrudedGeometry(
-  shape: THREE.Shape,
-  options: ExtrudeProfileOptions,
-): THREE.ExtrudeGeometry {
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: options.depth,
-    bevelEnabled: options.bevelEnabled ?? true,
-    bevelThickness: options.bevelThickness ?? 0.04,
-    bevelSize: options.bevelSize ?? 0.035,
-    bevelSegments: options.bevelSegments ?? 4,
-    curveSegments: options.curveSegments ?? 24,
-  });
-
-  geometry.translate(0, 0, -options.depth / 2);
-  geometry.rotateY(-Math.PI / 2);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-/**
- * Extruda um perfil 2D desenhado no plano frontal (X, Y) ao longo do eixo Z,
- * centralizado em Z = 0.
- */
-function createFrontExtrudedGeometry(
-  shape: THREE.Shape,
-  options: ExtrudeProfileOptions,
-): THREE.ExtrudeGeometry {
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: options.depth,
-    bevelEnabled: options.bevelEnabled ?? true,
-    bevelThickness: options.bevelThickness ?? 0.02,
-    bevelSize: options.bevelSize ?? 0.015,
-    bevelSegments: options.bevelSegments ?? 3,
-    curveSegments: options.curveSegments ?? 20,
-  });
-
-  geometry.translate(0, 0, -options.depth / 2);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 function createMesh(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
   name: string,
+  castShadow = true,
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = name;
-  mesh.castShadow = true;
+  mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
   return mesh;
 }
 
 /**
- * Constrói o modelo 3D detalhado do Chevrolet Onix RS Turbo (2023).
- * Dimensões aproximadas: 4.16m (C) x 1.73m (L) x 1.46m (A).
- * Frente em +Z, traseira em -Z, chão em Y = 0.
+ * Extruda perfil 2D no plano lateral (Z, Y) ao longo de X, centralizado em X = 0.
+ * Shape x -> +Z, Shape y -> +Y.
+ */
+function extrudeSideProfile(shape: THREE.Shape, opts: ExtrudeOptions): THREE.ExtrudeGeometry {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: opts.depth,
+    bevelEnabled: opts.bevelEnabled ?? true,
+    bevelThickness: opts.bevelThickness ?? 0.018,
+    bevelSize: opts.bevelSize ?? 0.012,
+    bevelSegments: opts.bevelSegments ?? 3,
+    curveSegments: opts.curveSegments ?? 20,
+  });
+  geo.translate(0, 0, -opts.depth * 0.5);
+  geo.rotateY(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Extruda perfil 2D no plano frontal (X, Y) ao longo de Z, centralizado em Z = 0.
+ */
+function extrudeFrontProfile(shape: THREE.Shape, opts: ExtrudeOptions): THREE.ExtrudeGeometry {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: opts.depth,
+    bevelEnabled: opts.bevelEnabled ?? true,
+    bevelThickness: opts.bevelThickness ?? 0.014,
+    bevelSize: opts.bevelSize ?? 0.01,
+    bevelSegments: opts.bevelSegments ?? 3,
+    curveSegments: opts.curveSegments ?? 18,
+  });
+  geo.translate(0, 0, -opts.depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Cria um painel curvo conformado para faróis, grades ou lanternas com UVs limpos [0, 1] x [0, 1].
+ */
+function createCurvedDetailPanel(params: {
+  widthBottom: number;
+  widthTop: number;
+  height: number;
+  curveZ: number;
+  tiltZ?: number;
+  skewY?: number;
+  facing: 'front' | 'rear';
+  mirrorU?: boolean;
+}): THREE.BufferGeometry {
+  const cols = 14;
+  const rows = 6;
+  const dir = params.facing === 'front' ? 1 : -1;
+  const tiltZ = params.tiltZ ?? 0;
+  const skewY = params.skewY ?? 0;
+
+  const positions = new Float32Array((rows + 1) * (cols + 1) * 3);
+  const uvs = new Float32Array((rows + 1) * (cols + 1) * 2);
+  const indices: number[] = [];
+
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows; // 0 = base, 1 = topo
+    const halfW = THREE.MathUtils.lerp(params.widthBottom, params.widthTop, v) * 0.5;
+    const yBase = (v - 0.5) * params.height;
+    const zTilt = (v - 0.5) * tiltZ;
+
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols; // 0 = -X, 1 = +X
+      const xf = -1 + 2 * u;
+      const x = xf * halfW;
+      const y = yBase + xf * skewY;
+      // Curvatura suave envolvendo o nariz/traseira
+      const zCurve = dir * params.curveZ * (Math.cos(Math.abs(xf) * Math.PI * 0.5) - 1);
+      const z = zCurve + zTilt;
+
+      const idx = r * (cols + 1) + c;
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = z;
+
+      uvs[idx * 2] = params.mirrorU ? 1 - u : u;
+      uvs[idx * 2 + 1] = v;
+    }
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * (cols + 1) + c;
+      const b = (r + 1) * (cols + 1) + c;
+      const d = (r + 1) * (cols + 1) + (c + 1);
+      const e = r * (cols + 1) + (c + 1);
+
+      if (params.facing === 'front') {
+        indices.push(a, e, d);
+        indices.push(a, d, b);
+      } else {
+        indices.push(a, b, d);
+        indices.push(a, d, e);
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Constrói o modelo 3D esculpido do Chevrolet Onix RS (2023 Hatch Turbo)
+ * usando o motor de lofting automotivo suave (`carSculptor.ts`) e texturas reais (`detailTextures.ts`).
  */
 export function buildOnixRs(materials: CarMaterialLibrary): BuiltCarModel {
   const root = new THREE.Group();
@@ -104,916 +348,685 @@ export function buildOnixRs(materials: CarMaterialLibrary): BuiltCarModel {
   };
 
   // =========================================================================
-  // 1. CARROCERIA PRINCIPAL (LOWER BODY) COM RECORTES DE CAIXA DE RODA
+  // 1. CARROCERIA PRINCIPAL ESCULPIDA (LOFT CATMULL-ROM SUAVE)
   // =========================================================================
-  const lowerBodyShape = new THREE.Shape();
-  // Começa atrás da caixa de roda traseira (traseira em -Z)
-  lowerBodyShape.moveTo(-1.98, 0.36);
-  // Curva inferior do para-choque traseiro até o arco traseiro
-  lowerBodyShape.quadraticCurveTo(-1.86, 0.25, -1.66, 0.24);
-  // Arco da caixa de roda traseira (centro em z = -1.27, y = 0.31, raio ~0.38)
-  lowerBodyShape.absarc(-1.27, 0.31, 0.385, Math.PI * 1.06, -0.06, true);
-  // Soleira entre as rodas
-  lowerBodyShape.lineTo(0.89, 0.23);
-  // Arco da caixa de roda dianteira (centro em z = +1.28, y = 0.31, raio ~0.385)
-  lowerBodyShape.absarc(1.28, 0.31, 0.385, Math.PI * 1.06, -0.06, true);
-  // Balanço dianteiro até a base do para-choque
-  lowerBodyShape.quadraticCurveTo(1.86, 0.24, 1.98, 0.32);
-  // Frente subindo até a linha do capô
-  lowerBodyShape.bezierCurveTo(2.03, 0.45, 2.02, 0.64, 1.92, 0.74);
-  // Base do capô até a coluna A
-  lowerBodyShape.bezierCurveTo(1.66, 0.80, 1.28, 0.85, 0.96, 0.88);
-  // Linha de cintura ascendente característica do Onix RS
-  lowerBodyShape.bezierCurveTo(0.32, 0.88, -0.58, 0.91, -1.36, 0.96);
-  // Ombro traseiro encontrando a tampa do porta-malas
-  lowerBodyShape.bezierCurveTo(-1.68, 0.98, -1.88, 0.94, -1.97, 0.84);
-  // Tampa traseira descendo até o para-choque
-  lowerBodyShape.bezierCurveTo(-2.03, 0.70, -2.03, 0.50, -1.98, 0.36);
+  const mainBodyGeo = createLoftedCarBody(ONIX_RS_STATIONS, ONIX_RS_WHEEL_CUTOUTS, 56);
+  registerBody(createMesh(mainBodyGeo, materials.bodyPaint, 'onix-rs-body-loft'));
 
-  const lowerBodyGeo = createSideExtrudedGeometry(lowerBodyShape, {
-    depth: 1.54,
-    bevelEnabled: true,
-    bevelThickness: 0.065,
-    bevelSize: 0.05,
-    bevelSegments: 5,
-    curveSegments: 28,
-  });
-  registerBody(createMesh(lowerBodyGeo, materials.bodyPaint, 'onix-lower-body'));
+  // Assoalho / chassi inferior fechado
+  const underbodyGeo = new THREE.BoxGeometry(1.44, 0.06, 3.66);
+  const underbody = createMesh(underbodyGeo, materials.darkTrim, 'onix-rs-underbody');
+  underbody.position.set(0, 0.23, 0.04);
+  bodyGroup.add(underbody);
 
-  // =========================================================================
-  // 2. OMBROS LATERAIS ESCULPIDOS & ALARGAMENTO DOS PARA-LAMAS (1.73m)
-  // =========================================================================
-  const sideSculptShape = new THREE.Shape();
-  sideSculptShape.moveTo(-1.86, 0.42);
-  sideSculptShape.lineTo(-1.68, 0.38);
-  sideSculptShape.absarc(-1.27, 0.31, 0.40, Math.PI * 1.02, -0.02, true);
-  sideSculptShape.lineTo(0.88, 0.29);
-  sideSculptShape.absarc(1.28, 0.31, 0.40, Math.PI * 1.02, -0.02, true);
-  sideSculptShape.lineTo(1.86, 0.38);
-  sideSculptShape.bezierCurveTo(1.90, 0.55, 1.84, 0.71, 1.66, 0.76);
-  // Linha de vinco esportiva ascendente nas portas
-  sideSculptShape.bezierCurveTo(1.05, 0.82, 0.15, 0.84, -0.82, 0.88);
-  sideSculptShape.bezierCurveTo(-1.42, 0.91, -1.78, 0.88, -1.90, 0.76);
-  sideSculptShape.quadraticCurveTo(-1.92, 0.58, -1.86, 0.42);
-
-  const sideSculptGeo = createSideExtrudedGeometry(sideSculptShape, {
-    depth: 0.055,
-    bevelEnabled: true,
-    bevelThickness: 0.032,
-    bevelSize: 0.024,
-    bevelSegments: 4,
-    curveSegments: 24,
-  });
-
-  for (const side of [-1, 1] as const) {
-    const flank = createMesh(
-      sideSculptGeo,
-      materials.bodyPaint,
-      side < 0 ? 'onix-flank-left' : 'onix-flank-right',
-    );
-    flank.position.x = side * 0.805;
-    registerBody(flank);
-  }
-
-  // Arcos internos das caixas de roda (wheel well liners escuros)
-  const wheelArchGeo = new THREE.CylinderGeometry(0.375, 0.375, 0.32, 24, 1, true, 0, Math.PI);
-  wheelArchGeo.rotateZ(Math.PI / 2);
-  wheelArchGeo.rotateX(Math.PI / 2);
-  const wheelCoords: [number, number][] = [
-    [-0.72, 1.28],
-    [0.72, 1.28],
-    [-0.72, -1.27],
-    [0.72, -1.27],
+  // 4 caixas de roda internas (wheel well liners escuros)
+  const wheelWellGeo = createWheelWellArch(0.39, 0.30);
+  const wheelWellCoords: [number, number][] = [
+    [-0.69, FRONT_AXLE_Z],
+    [0.69, FRONT_AXLE_Z],
+    [-0.69, REAR_AXLE_Z],
+    [0.69, REAR_AXLE_Z],
   ];
-  for (let i = 0; i < wheelCoords.length; i++) {
-    const [wx, wz] = wheelCoords[i];
-    const liner = createMesh(wheelArchGeo, materials.darkTrim, `onix-wheel-liner-${i}`);
-    liner.position.set(wx, 0.32, wz);
+  for (let i = 0; i < wheelWellCoords.length; i++) {
+    const [wx, wz] = wheelWellCoords[i];
+    const liner = createMesh(wheelWellGeo, materials.darkTrim, `onix-rs-wheel-well-${i}`);
+    liner.position.set(wx, 0.29, wz);
     bodyGroup.add(liner);
   }
 
-  // Assoalho / chassi inferior fechado
-  const underbodyGeo = new THREE.BoxGeometry(1.48, 0.07, 3.68);
-  const underbody = createMesh(underbodyGeo, materials.darkTrim, 'onix-underbody');
-  underbody.position.set(0, 0.225, 0.01);
-  bodyGroup.add(underbody);
-
-  // =========================================================================
-  // 3. CABINE / ESTUFA (GREENHOUSE) COM TUMBLEHOME REALISTA
-  // =========================================================================
-  const cabinShape = new THREE.Shape();
-  cabinShape.moveTo(1.00, 0.85);
-  // Para-brisa bem inclinado
-  cabinShape.bezierCurveTo(0.76, 1.08, 0.48, 1.33, 0.22, 1.41);
-  // Teto suave arqueado até a traseira
-  cabinShape.bezierCurveTo(-0.22, 1.455, -0.84, 1.44, -1.36, 1.375);
-  // Coluna C e tampa traseira inclinada
-  cabinShape.bezierCurveTo(-1.54, 1.26, -1.72, 1.08, -1.86, 0.92);
-  cabinShape.lineTo(-1.82, 0.85);
-  cabinShape.lineTo(1.00, 0.85);
-
-  const cabinGeo = createSideExtrudedGeometry(cabinShape, {
-    depth: 1.22,
-    bevelEnabled: true,
-    bevelThickness: 0.07,
-    bevelSize: 0.045,
-    bevelSegments: 5,
-    curveSegments: 28,
-  });
-  registerBody(createMesh(cabinGeo, materials.bodyPaint, 'onix-cabin-shell'));
-
-  // Interior escuro simplificado (painel e encostos) para profundidade sob vidro claro
-  const dashGeo = new THREE.BoxGeometry(1.22, 0.22, 0.44);
-  const dash = createMesh(dashGeo, materials.darkTrim, 'onix-interior-dash');
-  dash.position.set(0, 0.92, 0.54);
+  // Interior escuro sutil (painel e bancos) para dar profundidade sob o vidro claro
+  const dashGeo = new THREE.BoxGeometry(1.22, 0.20, 0.42);
+  const dash = createMesh(dashGeo, materials.darkTrim, 'onix-rs-interior-dash', false);
+  dash.position.set(0, 0.94, 0.56);
   bodyGroup.add(dash);
 
+  const seatGeo = new THREE.BoxGeometry(0.42, 0.42, 0.14);
   for (const side of [-1, 1] as const) {
-    const seatBackGeo = new THREE.BoxGeometry(0.42, 0.42, 0.14);
-    const seatBack = createMesh(
-      seatBackGeo,
+    const seat = createMesh(
+      seatGeo,
       materials.darkTrim,
-      side < 0 ? 'onix-seat-left' : 'onix-seat-right',
+      side < 0 ? 'onix-rs-seat-left' : 'onix-rs-seat-right',
+      false,
     );
-    seatBack.position.set(side * 0.30, 1.06, -0.22);
-    seatBack.rotation.x = -0.22;
-    bodyGroup.add(seatBack);
+    seat.position.set(side * 0.30, 1.07, -0.22);
+    seat.rotation.x = -0.22;
+    bodyGroup.add(seat);
   }
 
   // =========================================================================
-  // 4. ZONA: ROOF (TETO CURVO + ANTENA SHARK FIN)
+  // 2. ZONA: HOOD (CAPÔ CONFORMADO + VINCOS ESPORTIVOS RS)
   // =========================================================================
-  const roofShape = new THREE.Shape();
-  roofShape.moveTo(0.24, 1.415);
-  roofShape.bezierCurveTo(-0.22, 1.462, -0.82, 1.448, -1.35, 1.385);
-  roofShape.lineTo(-1.33, 1.352);
-  roofShape.bezierCurveTo(-0.80, 1.412, -0.22, 1.425, 0.22, 1.385);
-  roofShape.closePath();
+  const hoodPatchGeo = createSurfacePatch(ONIX_RS_STATIONS, 1.02, 2.02, -0.88, 0.88, 'top', 0.006);
+  registerZone('hood', createMesh(hoodPatchGeo, materials.bodyPaint, 'onix-rs-hood-patch'));
 
-  const roofGeo = createSideExtrudedGeometry(roofShape, {
-    depth: 1.16,
-    bevelEnabled: true,
-    bevelThickness: 0.035,
-    bevelSize: 0.015,
-    bevelSegments: 4,
-    curveSegments: 24,
-  });
-  registerZone('roof', createMesh(roofGeo, materials.bodyPaint, 'onix-roof-panel'));
-
-  // Antena Shark Fin esportiva no teto
-  const sharkFinShape = new THREE.Shape();
-  sharkFinShape.moveTo(-0.92, 1.42);
-  sharkFinShape.bezierCurveTo(-1.00, 1.46, -1.08, 1.495, -1.14, 1.495);
-  sharkFinShape.lineTo(-1.12, 1.415);
-  sharkFinShape.closePath();
-
-  const sharkFinGeo = createSideExtrudedGeometry(sharkFinShape, {
-    depth: 0.026,
-    bevelEnabled: true,
-    bevelThickness: 0.01,
-    bevelSize: 0.008,
-    bevelSegments: 3,
-    curveSegments: 14,
-  });
-  registerZone('roof', createMesh(sharkFinGeo, materials.bodyPaint, 'onix-shark-fin'));
-
-  // =========================================================================
-  // 5. ZONA: HOOD (CAPÔ ESCULPIDO COM DOIS VINCOS PRONUNCIADOS)
-  // =========================================================================
-  const hoodBaseShape = new THREE.Shape();
-  hoodBaseShape.moveTo(0.95, 0.875);
-  hoodBaseShape.bezierCurveTo(1.32, 0.865, 1.68, 0.815, 1.94, 0.745);
-  hoodBaseShape.lineTo(1.92, 0.715);
-  hoodBaseShape.bezierCurveTo(1.66, 0.785, 1.30, 0.835, 0.94, 0.848);
-  hoodBaseShape.closePath();
-
-  const hoodBaseGeo = createSideExtrudedGeometry(hoodBaseShape, {
-    depth: 1.34,
-    bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.018,
-    bevelSegments: 4,
-    curveSegments: 24,
-  });
-  registerZone('hood', createMesh(hoodBaseGeo, materials.bodyPaint, 'onix-hood-main'));
-
-  // Dois vincos longitudinais característicos do capô do Onix RS
+  // Dois vincos longitudinais sutis do capô Onix RS
   const hoodCreaseShape = new THREE.Shape();
-  hoodCreaseShape.moveTo(1.00, 0.885);
-  hoodCreaseShape.bezierCurveTo(1.34, 0.882, 1.66, 0.836, 1.89, 0.768);
-  hoodCreaseShape.lineTo(1.88, 0.748);
-  hoodCreaseShape.bezierCurveTo(1.65, 0.812, 1.33, 0.858, 0.99, 0.864);
+  hoodCreaseShape.moveTo(1.06, 0.935);
+  hoodCreaseShape.bezierCurveTo(1.38, 0.895, 1.70, 0.81, 1.97, 0.725);
+  hoodCreaseShape.lineTo(1.96, 0.708);
+  hoodCreaseShape.bezierCurveTo(1.69, 0.79, 1.37, 0.875, 1.05, 0.916);
   hoodCreaseShape.closePath();
 
-  const hoodCreaseGeo = createSideExtrudedGeometry(hoodCreaseShape, {
-    depth: 0.09,
-    bevelEnabled: true,
-    bevelThickness: 0.032,
-    bevelSize: 0.012,
+  const hoodCreaseGeo = extrudeSideProfile(hoodCreaseShape, {
+    depth: 0.055,
+    bevelThickness: 0.022,
+    bevelSize: 0.008,
     bevelSegments: 3,
-    curveSegments: 20,
+    curveSegments: 18,
   });
-
   for (const side of [-1, 1] as const) {
     const crease = createMesh(
       hoodCreaseGeo,
       materials.bodyPaint,
-      side < 0 ? 'onix-hood-crease-left' : 'onix-hood-crease-right',
+      side < 0 ? 'onix-rs-hood-crease-left' : 'onix-rs-hood-crease-right',
     );
     crease.position.x = side * 0.34;
     registerZone('hood', crease);
   }
 
   // =========================================================================
-  // 6. ZONA: FRONT BUMPER (PARA-CHOQUE DIANTEIRO COM VINCOS DOS DRLs)
+  // 3. ZONA: ROOF (TETO BI-TOM RS + ANTENA SHARK FIN)
   // =========================================================================
-  const frontBumperShape = new THREE.Shape();
-  frontBumperShape.moveTo(-0.82, 0.29);
-  frontBumperShape.quadraticCurveTo(-0.85, 0.48, -0.78, 0.66);
-  frontBumperShape.quadraticCurveTo(-0.56, 0.74, 0, 0.75);
-  frontBumperShape.quadraticCurveTo(0.56, 0.74, 0.78, 0.66);
-  frontBumperShape.quadraticCurveTo(0.85, 0.48, 0.82, 0.29);
-  frontBumperShape.lineTo(0.60, 0.26);
-  frontBumperShape.lineTo(-0.60, 0.26);
-  frontBumperShape.closePath();
+  const roofPatchGeo = createSurfacePatch(ONIX_RS_STATIONS, -1.36, 0.27, -0.97, 0.97, 'top', 0.006);
+  registerZone('roof', createMesh(roofPatchGeo, materials.bodyPaint, 'onix-rs-roof-patch'));
 
-  const frontBumperGeo = createFrontExtrudedGeometry(frontBumperShape, {
-    depth: 0.24,
-    bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.03,
-    bevelSegments: 4,
-    curveSegments: 24,
-  });
-  const frontBumperMesh = createMesh(frontBumperGeo, materials.bodyPaint, 'onix-front-bumper');
-  frontBumperMesh.position.set(0, 0, 1.91);
-  registerZone('frontBumper', frontBumperMesh);
+  // Antena Shark Fin esportiva no teto
+  const sharkFinShape = new THREE.Shape();
+  sharkFinShape.moveTo(-0.94, 1.445);
+  sharkFinShape.bezierCurveTo(-1.02, 1.485, -1.10, 1.525, -1.17, 1.525);
+  sharkFinShape.lineTo(-1.14, 1.435);
+  sharkFinShape.closePath();
 
-  // Vincos verticais esculpidos nas laterais do para-choque (alojamento dos DRLs)
-  const bumperCheekShape = new THREE.Shape();
-  bumperCheekShape.moveTo(0, 0);
-  bumperCheekShape.lineTo(0.16, 0.03);
-  bumperCheekShape.quadraticCurveTo(0.19, 0.15, 0.14, 0.27);
-  bumperCheekShape.lineTo(-0.02, 0.24);
-  bumperCheekShape.quadraticCurveTo(0.02, 0.12, 0, 0);
-
-  const bumperCheekGeo = createFrontExtrudedGeometry(bumperCheekShape, {
-    depth: 0.05,
-    bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.012,
+  const sharkFinGeo = extrudeSideProfile(sharkFinShape, {
+    depth: 0.024,
+    bevelThickness: 0.009,
+    bevelSize: 0.007,
     bevelSegments: 3,
-    curveSegments: 16,
+    curveSegments: 14,
   });
-
-  for (const side of [-1, 1] as const) {
-    const cheek = createMesh(
-      bumperCheekGeo,
-      materials.bodyPaint,
-      side < 0 ? 'onix-bumper-cheek-left' : 'onix-bumper-cheek-right',
-    );
-    cheek.position.set(side * 0.65, 0.34, 1.99);
-    cheek.scale.x = side;
-    cheek.rotation.y = side * -0.26;
-    registerZone('frontBumper', cheek);
-  }
+  registerZone('roof', createMesh(sharkFinGeo, materials.bodyPaint, 'onix-rs-shark-fin'));
 
   // =========================================================================
-  // 7. ZONA: FRONT MOUTH (GRANDE GRADE DUPLA COLMEIA RS + GRAVATA CHEVROLET)
+  // 4. ZONA: FRONT BUMPER (PARA-CHOQUE DIANTEIRO CONFORMADO)
   // =========================================================================
-  // Moldura externa da grande grade dupla Chevrolet RS (envelopável em frontMouth)
-  const grilleOuterShape = new THREE.Shape();
-  grilleOuterShape.moveTo(-0.56, 0.67);
-  grilleOuterShape.lineTo(0.56, 0.67);
-  grilleOuterShape.quadraticCurveTo(0.61, 0.62, 0.55, 0.56);
-  grilleOuterShape.lineTo(0.60, 0.32);
-  grilleOuterShape.quadraticCurveTo(0.56, 0.26, 0.45, 0.26);
-  grilleOuterShape.lineTo(-0.45, 0.26);
-  grilleOuterShape.quadraticCurveTo(-0.56, 0.26, -0.60, 0.32);
-  grilleOuterShape.lineTo(-0.55, 0.56);
-  grilleOuterShape.quadraticCurveTo(-0.61, 0.62, -0.56, 0.67);
+  const frontBumperPatchGeo = createSurfacePatch(
+    ONIX_RS_STATIONS,
+    1.98,
+    2.12,
+    -0.98,
+    0.98,
+    'front',
+    0.006,
+  );
+  registerZone(
+    'frontBumper',
+    createMesh(frontBumperPatchGeo, materials.bodyPaint, 'onix-rs-front-bumper-patch'),
+  );
 
-  const grilleOuterGeo = createFrontExtrudedGeometry(grilleOuterShape, {
-    depth: 0.055,
-    bevelEnabled: true,
-    bevelThickness: 0.016,
-    bevelSize: 0.014,
-    bevelSegments: 3,
-    curveSegments: 20,
-  });
-  const grilleOuter = createMesh(grilleOuterGeo, materials.bodyPaint, 'onix-front-mouth-surround');
-  grilleOuter.position.set(0, 0, 2.025);
-  registerZone('frontMouth', grilleOuter);
-
-  // Fundo colmeia interno escuro (grade superior e inferior)
-  const upperMeshBackGeo = new THREE.BoxGeometry(0.98, 0.085, 0.03);
-  const upperMeshBack = createMesh(upperMeshBackGeo, materials.darkTrim, 'onix-grille-upper-back');
-  upperMeshBack.position.set(0, 0.625, 2.048);
-  bodyGroup.add(upperMeshBack);
-
-  const lowerMeshBackShape = new THREE.Shape();
-  lowerMeshBackShape.moveTo(-0.49, 0.54);
-  lowerMeshBackShape.lineTo(0.49, 0.54);
-  lowerMeshBackShape.lineTo(0.54, 0.33);
-  lowerMeshBackShape.quadraticCurveTo(0.50, 0.285, 0.42, 0.285);
-  lowerMeshBackShape.lineTo(-0.42, 0.285);
-  lowerMeshBackShape.quadraticCurveTo(-0.50, 0.285, -0.54, 0.33);
-  lowerMeshBackShape.closePath();
-
-  const lowerMeshBackGeo = createFrontExtrudedGeometry(lowerMeshBackShape, {
-    depth: 0.028,
-    bevelEnabled: false,
-    curveSegments: 16,
-  });
-  const lowerMeshBack = createMesh(lowerMeshBackGeo, materials.darkTrim, 'onix-grille-lower-back');
-  lowerMeshBack.position.set(0, 0, 2.048);
-  bodyGroup.add(lowerMeshBack);
-
-  // Aletas estilo colmeia horizontal na grade inferior (envelopáveis em frontMouth)
-  const slatWidths = [0.96, 1.00, 1.02, 0.94];
-  const slatYs = [0.49, 0.43, 0.37, 0.315];
-  for (let i = 0; i < slatWidths.length; i++) {
-    const slatGeo = new THREE.BoxGeometry(slatWidths[i], 0.018, 0.022);
-    const slat = createMesh(slatGeo, materials.bodyPaint, `onix-grille-slat-${i}`);
-    slat.position.set(0, slatYs[i], 2.062);
-    registerZone('frontMouth', slat);
-  }
-
-  // Colunas verticais sutis simulando trama colmeia RS
-  for (let i = -3; i <= 3; i++) {
-    const ribGeo = new THREE.BoxGeometry(0.016, 0.23, 0.018);
-    const rib = createMesh(ribGeo, materials.darkTrim, `onix-grille-rib-${i}`);
-    rib.position.set(i * 0.13, 0.41, 2.06);
-    bodyGroup.add(rib);
-  }
-
-  // Barra divisória horizontal central (estilo Chevrolet Dual-Port)
-  const dividerBarGeo = new THREE.BoxGeometry(1.12, 0.048, 0.042);
-  const dividerBar = createMesh(dividerBarGeo, materials.bodyPaint, 'onix-grille-divider-bar');
-  dividerBar.position.set(0, 0.568, 2.054);
-  registerZone('frontMouth', dividerBar);
-
-  // Gravata estilizada Chevrolet (Bowtie) central na grade
-  const bowtieShape = new THREE.Shape();
-  bowtieShape.moveTo(-0.095, 0.022);
-  bowtieShape.lineTo(-0.042, 0.022);
-  bowtieShape.lineTo(-0.032, 0.036);
-  bowtieShape.lineTo(0.032, 0.036);
-  bowtieShape.lineTo(0.042, 0.022);
-  bowtieShape.lineTo(0.095, 0.022);
-  bowtieShape.lineTo(0.082, -0.022);
-  bowtieShape.lineTo(0.042, -0.022);
-  bowtieShape.lineTo(0.032, -0.036);
-  bowtieShape.lineTo(-0.032, -0.036);
-  bowtieShape.lineTo(-0.042, -0.022);
-  bowtieShape.lineTo(-0.082, -0.022);
-  bowtieShape.closePath();
-
-  const bowtieTrimGeo = createFrontExtrudedGeometry(bowtieShape, {
-    depth: 0.016,
-    bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.004,
-    bevelSegments: 2,
-  });
-  const bowtieTrim = createMesh(bowtieTrimGeo, materials.chrome, 'onix-front-bowtie-trim');
-  bowtieTrim.position.set(0, 0.59, 2.075);
-  bodyGroup.add(bowtieTrim);
-
-  const bowtieCore = createMesh(bowtieTrimGeo, materials.bodyPaint, 'onix-front-bowtie-core');
-  bowtieCore.position.set(0, 0.59, 2.081);
-  bowtieCore.scale.set(0.84, 0.80, 0.8);
-  registerZone('frontMouth', bowtieCore);
+  // Extensões laterais do para-choque dianteiro até a caixa de roda
+  const bumperSideR = createSurfacePatch(ONIX_RS_STATIONS, 1.72, 2.08, 0.05, 0.88, 'lowerSide', 0.006);
+  const bumperSideL = createSurfacePatch(ONIX_RS_STATIONS, 1.72, 2.08, -0.88, -0.05, 'lowerSide', 0.006);
+  registerZone('frontBumper', createMesh(bumperSideR, materials.bodyPaint, 'onix-rs-front-bumper-right'));
+  registerZone('frontBumper', createMesh(bumperSideL, materials.bodyPaint, 'onix-rs-front-bumper-left'));
 
   // =========================================================================
-  // 8. ZONA: FRONT LIP (SPOILER / LIP DIANTEIRO ESPORTIVO RS)
+  // 5. ZONA: FRONT MOUTH (GRANDE GRADE DUPLA DUAL-PORT COLMEIA RS + GRAVATA)
+  // =========================================================================
+  // Moldura envolvente Dual-Port envelopável
+  const frontMouthPatchGeo = createSurfacePatch(
+    ONIX_RS_STATIONS,
+    2.04,
+    2.12,
+    -0.68,
+    0.68,
+    'front',
+    0.012,
+  );
+  registerZone(
+    'frontMouth',
+    createMesh(frontMouthPatchGeo, materials.bodyPaint, 'onix-rs-front-mouth-surround'),
+  );
+
+  // Textura colmeia real da grade RS
+  const honeycombBaseTex = createGrilleTexture('honeycomb');
+
+  const upperGrilleTex = honeycombBaseTex.clone();
+  upperGrilleTex.needsUpdate = true;
+  upperGrilleTex.repeat.set(3.2, 0.65);
+
+  const lowerGrilleTex = honeycombBaseTex.clone();
+  lowerGrilleTex.needsUpdate = true;
+  lowerGrilleTex.repeat.set(3.4, 1.65);
+
+  const upperGrilleMat = new THREE.MeshStandardMaterial({
+    map: upperGrilleTex,
+    roughness: 0.55,
+    metalness: 0.22,
+    envMapIntensity: 0.65,
+  });
+
+  const lowerGrilleMat = new THREE.MeshStandardMaterial({
+    map: lowerGrilleTex,
+    roughness: 0.55,
+    metalness: 0.22,
+    envMapIntensity: 0.65,
+  });
+
+  // Grade superior Dual-Port (estreita entre os faróis)
+  const upperGrilleGeo = createCurvedDetailPanel({
+    widthBottom: 0.84,
+    widthTop: 0.88,
+    height: 0.075,
+    curveZ: 0.055,
+    tiltZ: -0.02,
+    facing: 'front',
+  });
+  const upperGrilleMesh = createMesh(upperGrilleGeo, upperGrilleMat, 'onix-rs-grille-upper', false);
+  upperGrilleMesh.position.set(0, 0.618, 2.138);
+  bodyGroup.add(upperGrilleMesh);
+
+  // Grande grade inferior colmeia trapezoidal RS
+  const lowerGrilleGeo = createCurvedDetailPanel({
+    widthBottom: 0.88,
+    widthTop: 0.98,
+    height: 0.235,
+    curveZ: 0.065,
+    tiltZ: -0.032,
+    facing: 'front',
+  });
+  const lowerGrilleMesh = createMesh(lowerGrilleGeo, lowerGrilleMat, 'onix-rs-grille-lower', false);
+  lowerGrilleMesh.position.set(0, 0.415, 2.156);
+  bodyGroup.add(lowerGrilleMesh);
+
+  // Barra divisória horizontal central Dual-Port (envelopável em frontMouth)
+  const dividerGeo = createCurvedDetailPanel({
+    widthBottom: 0.98,
+    widthTop: 0.96,
+    height: 0.044,
+    curveZ: 0.062,
+    tiltZ: -0.008,
+    facing: 'front',
+  });
+  const dividerMesh = createMesh(dividerGeo, materials.bodyPaint, 'onix-rs-grille-divider');
+  dividerMesh.position.set(0, 0.558, 2.155);
+  registerZone('frontMouth', dividerMesh);
+
+  // Gravata Chevrolet frontal (emblema real com textura procedural)
+  const chevyEmblemTex = createEmblemTexture('chevrolet');
+  const chevyEmblemMat = new THREE.MeshStandardMaterial({
+    map: chevyEmblemTex,
+    transparent: true,
+    alphaTest: 0.12,
+    roughness: 0.22,
+    metalness: 0.72,
+    envMapIntensity: 1.4,
+  });
+
+  const frontEmblemGeo = new THREE.PlaneGeometry(0.165, 0.165);
+  const frontEmblem = createMesh(frontEmblemGeo, chevyEmblemMat, 'onix-rs-front-emblem', false);
+  frontEmblem.position.set(0, 0.562, 2.166);
+  bodyGroup.add(frontEmblem);
+
+  // =========================================================================
+  // 6. ZONA: FRONT LIP (SPOILER / LIP DIANTEIRO ESPORTIVO RS)
   // =========================================================================
   const frontLipShape = new THREE.Shape();
-  frontLipShape.moveTo(-0.83, 0.255);
-  frontLipShape.lineTo(-0.76, 0.205);
-  frontLipShape.quadraticCurveTo(-0.40, 0.192, 0, 0.192);
-  frontLipShape.quadraticCurveTo(0.40, 0.192, 0.76, 0.205);
-  frontLipShape.lineTo(0.83, 0.255);
-  frontLipShape.lineTo(0.75, 0.268);
-  frontLipShape.lineTo(-0.75, 0.268);
+  frontLipShape.moveTo(-0.77, 0.265);
+  frontLipShape.lineTo(-0.71, 0.215);
+  frontLipShape.quadraticCurveTo(-0.36, 0.20, 0, 0.20);
+  frontLipShape.quadraticCurveTo(0.36, 0.20, 0.71, 0.215);
+  frontLipShape.lineTo(0.77, 0.265);
+  frontLipShape.lineTo(0.70, 0.275);
+  frontLipShape.lineTo(-0.70, 0.275);
   frontLipShape.closePath();
 
-  const frontLipGeo = createFrontExtrudedGeometry(frontLipShape, {
-    depth: 0.24,
-    bevelEnabled: true,
-    bevelThickness: 0.024,
-    bevelSize: 0.016,
+  const frontLipGeo = extrudeFrontProfile(frontLipShape, {
+    depth: 0.22,
+    bevelThickness: 0.022,
+    bevelSize: 0.015,
     bevelSegments: 3,
     curveSegments: 20,
   });
-  const frontLip = createMesh(frontLipGeo, materials.bodyPaint, 'onix-front-lip');
-  frontLip.position.set(0, 0, 1.98);
+  const frontLip = createMesh(frontLipGeo, materials.bodyPaint, 'onix-rs-front-lip');
+  frontLip.position.set(0, 0, 2.04);
   registerZone('frontLip', frontLip);
 
   // Winglets aerodinâmicos laterais do lip RS
-  const lipWingGeo = new THREE.BoxGeometry(0.045, 0.075, 0.22);
+  const lipWingGeo = new THREE.BoxGeometry(0.036, 0.068, 0.20);
   for (const side of [-1, 1] as const) {
     const wing = createMesh(
       lipWingGeo,
       materials.bodyPaint,
-      side < 0 ? 'onix-front-lip-wing-left' : 'onix-front-lip-wing-right',
+      side < 0 ? 'onix-rs-lip-wing-left' : 'onix-rs-lip-wing-right',
     );
-    wing.position.set(side * 0.835, 0.235, 1.92);
+    wing.position.set(side * 0.775, 0.242, 1.98);
     wing.rotation.z = side * -0.14;
     registerZone('frontLip', wing);
   }
 
   // =========================================================================
-  // 9. ZONA: SIDE SKIRTS (SAIAS LATERAIS ESPORTIVAS RS)
+  // 7. ZONA: SIDE SKIRTS (SAIAS LATERAIS CONFORMADAS + PERFIL RS)
   // =========================================================================
-  const skirtShape = new THREE.Shape();
-  skirtShape.moveTo(-0.86, 0.205);
-  skirtShape.lineTo(0.87, 0.205);
-  skirtShape.lineTo(0.89, 0.285);
-  skirtShape.quadraticCurveTo(0.0, 0.295, -0.88, 0.295);
-  skirtShape.closePath();
+  const skirtPatchR = createSurfacePatch(ONIX_RS_STATIONS, -0.84, 0.86, 0.0, 0.20, 'lowerSide', 0.010);
+  const skirtPatchL = createSurfacePatch(ONIX_RS_STATIONS, -0.84, 0.86, -0.20, 0.0, 'lowerSide', 0.010);
+  registerZone('sideSkirts', createMesh(skirtPatchR, materials.bodyPaint, 'onix-rs-skirt-patch-right'));
+  registerZone('sideSkirts', createMesh(skirtPatchL, materials.bodyPaint, 'onix-rs-skirt-patch-left'));
 
-  const skirtGeo = createSideExtrudedGeometry(skirtShape, {
-    depth: 0.075,
-    bevelEnabled: true,
-    bevelThickness: 0.022,
-    bevelSize: 0.015,
+  const skirtBladeShape = new THREE.Shape();
+  skirtBladeShape.moveTo(-0.84, 0.205);
+  skirtBladeShape.lineTo(0.86, 0.205);
+  skirtBladeShape.lineTo(0.84, 0.255);
+  skirtBladeShape.lineTo(-0.82, 0.26);
+  skirtBladeShape.closePath();
+
+  const skirtBladeGeo = extrudeSideProfile(skirtBladeShape, {
+    depth: 0.045,
+    bevelThickness: 0.014,
+    bevelSize: 0.01,
     bevelSegments: 3,
-    curveSegments: 16,
+    curveSegments: 12,
   });
-
   for (const side of [-1, 1] as const) {
-    const skirt = createMesh(
-      skirtGeo,
+    const blade = createMesh(
+      skirtBladeGeo,
       materials.bodyPaint,
-      side < 0 ? 'onix-side-skirt-left' : 'onix-side-skirt-right',
+      side < 0 ? 'onix-rs-skirt-blade-left' : 'onix-rs-skirt-blade-right',
     );
-    skirt.position.x = side * 0.825;
-    registerZone('sideSkirts', skirt);
+    blade.position.x = side * 0.825;
+    registerZone('sideSkirts', blade);
   }
 
   // =========================================================================
-  // 10. ZONA: MIRRORS (RETROVISORES ESPORTIVOS AERODINÂMICOS)
+  // 8. ZONA: B-PILLAR (COLUNA B CONFORMADA À ESTUFA)
+  // =========================================================================
+  const bPillarR = createSurfacePatch(ONIX_RS_STATIONS, -0.25, -0.08, 0.05, 0.94, 'upperSide', 0.009);
+  const bPillarL = createSurfacePatch(ONIX_RS_STATIONS, -0.25, -0.08, -0.94, -0.05, 'upperSide', 0.009);
+  registerZone('bPillar', createMesh(bPillarR, materials.bodyPaint, 'onix-rs-bpillar-right'));
+  registerZone('bPillar', createMesh(bPillarL, materials.bodyPaint, 'onix-rs-bpillar-left'));
+
+  // =========================================================================
+  // 9. ZONA: MIRRORS (RETROVISORES ESPORTIVOS AERODINÂMICOS)
   // =========================================================================
   const mirrorCapShape = new THREE.Shape();
   mirrorCapShape.moveTo(0, 0);
-  mirrorCapShape.bezierCurveTo(0.06, 0.02, 0.14, 0.03, 0.19, 0.015);
-  mirrorCapShape.quadraticCurveTo(0.22, -0.02, 0.19, -0.075);
-  mirrorCapShape.bezierCurveTo(0.13, -0.095, 0.05, -0.085, 0, -0.06);
+  mirrorCapShape.bezierCurveTo(0.06, 0.022, 0.14, 0.032, 0.19, 0.015);
+  mirrorCapShape.quadraticCurveTo(0.22, -0.02, 0.19, -0.072);
+  mirrorCapShape.bezierCurveTo(0.13, -0.092, 0.05, -0.082, 0, -0.058);
   mirrorCapShape.closePath();
 
-  const mirrorCapGeo = createFrontExtrudedGeometry(mirrorCapShape, {
-    depth: 0.11,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.018,
+  const mirrorCapGeo = extrudeFrontProfile(mirrorCapShape, {
+    depth: 0.105,
+    bevelThickness: 0.022,
+    bevelSize: 0.016,
     bevelSegments: 4,
-    curveSegments: 18,
-  });
-
-  const mirrorStemGeo = new THREE.BoxGeometry(0.09, 0.035, 0.065);
-  const mirrorGlassGeo = new THREE.PlaneGeometry(0.14, 0.075);
-
-  for (const side of [-1, 1] as const) {
-    const stem = createMesh(
-      mirrorStemGeo,
-      materials.darkTrim,
-      side < 0 ? 'onix-mirror-stem-left' : 'onix-mirror-stem-right',
-    );
-    stem.position.set(side * 0.79, 0.92, 0.62);
-    stem.rotation.z = side * 0.25;
-    bodyGroup.add(stem);
-
-    const cap = createMesh(
-      mirrorCapGeo,
-      materials.bodyPaint,
-      side < 0 ? 'onix-mirror-cap-left' : 'onix-mirror-cap-right',
-    );
-    cap.position.set(side * 0.81, 0.995, 0.60);
-    cap.scale.x = side;
-    cap.rotation.y = side * -0.18;
-    registerZone('mirrors', cap);
-
-    const mirrorFace = createMesh(
-      mirrorGlassGeo,
-      materials.chrome,
-      side < 0 ? 'onix-mirror-glass-left' : 'onix-mirror-glass-right',
-    );
-    mirrorFace.position.set(side * 0.91, 0.955, 0.525);
-    mirrorFace.rotation.y = Math.PI + side * -0.18;
-    bodyGroup.add(mirrorFace);
-  }
-
-  // =========================================================================
-  // 11. ZONA: B-PILLAR (COLUNA B ENTRE AS PORTAS)
-  // =========================================================================
-  const bPillarGeo = new THREE.BoxGeometry(0.032, 0.45, 0.13);
-  for (const side of [-1, 1] as const) {
-    const pillar = createMesh(
-      bPillarGeo,
-      materials.bodyPaint,
-      side < 0 ? 'onix-b-pillar-left' : 'onix-b-pillar-right',
-    );
-    pillar.position.set(side * 0.688, 1.155, -0.12);
-    pillar.rotation.z = side * 0.17;
-    registerZone('bPillar', pillar);
-  }
-
-  // =========================================================================
-  // 12. ZONA: REAR LOWER (DIFUSOR / PARTE INFERIOR DO PARA-CHOQUE TRASEIRO)
-  // =========================================================================
-  const rearLowerShape = new THREE.Shape();
-  rearLowerShape.moveTo(-0.79, 0.43);
-  rearLowerShape.lineTo(0.79, 0.43);
-  rearLowerShape.quadraticCurveTo(0.82, 0.32, 0.74, 0.22);
-  rearLowerShape.lineTo(-0.74, 0.22);
-  rearLowerShape.quadraticCurveTo(-0.82, 0.32, -0.79, 0.43);
-
-  const rearLowerGeo = createFrontExtrudedGeometry(rearLowerShape, {
-    depth: 0.18,
-    bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.02,
-    bevelSegments: 3,
-    curveSegments: 20,
-  });
-  const rearLower = createMesh(rearLowerGeo, materials.bodyPaint, 'onix-rear-lower-diffuser');
-  rearLower.position.set(0, 0, -1.965);
-  registerZone('rearLower', rearLower);
-
-  // Aletas verticais esportivas do difusor traseiro RS
-  const finGeo = new THREE.BoxGeometry(0.026, 0.155, 0.11);
-  for (const fx of [-0.36, -0.14, 0.14, 0.36]) {
-    const fin = createMesh(finGeo, materials.bodyPaint, `onix-rear-diffuser-fin-${fx}`);
-    fin.position.set(fx, 0.29, -2.025);
-    registerZone('rearLower', fin);
-  }
-
-  // Ponteira esportiva cromada saindo do difusor (lado direito)
-  const exhaustGeo = new THREE.CylinderGeometry(0.038, 0.042, 0.16, 20);
-  exhaustGeo.rotateX(Math.PI / 2);
-  const exhaustTip = createMesh(exhaustGeo, materials.chrome, 'onix-exhaust-tip');
-  exhaustTip.position.set(0.50, 0.275, -2.01);
-  bodyGroup.add(exhaustTip);
-
-  const exhaustInnerGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.04, 16);
-  exhaustInnerGeo.rotateX(Math.PI / 2);
-  const exhaustInner = createMesh(exhaustInnerGeo, materials.darkTrim, 'onix-exhaust-inner');
-  exhaustInner.position.set(0.50, 0.275, -2.075);
-  bodyGroup.add(exhaustInner);
-
-  // =========================================================================
-  // 13. ZONA: SPOILER (AEROFÓLIO TRASEIRO ESPORTIVO RS)
-  // =========================================================================
-  const spoilerProfile = new THREE.Shape();
-  spoilerProfile.moveTo(-1.31, 1.385);
-  spoilerProfile.bezierCurveTo(-1.46, 1.405, -1.60, 1.415, -1.70, 1.395);
-  spoilerProfile.lineTo(-1.68, 1.352);
-  spoilerProfile.bezierCurveTo(-1.56, 1.362, -1.42, 1.355, -1.32, 1.345);
-  spoilerProfile.closePath();
-
-  const spoilerGeo = createSideExtrudedGeometry(spoilerProfile, {
-    depth: 1.24,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.014,
-    bevelSegments: 4,
-    curveSegments: 20,
-  });
-  registerZone('spoiler', createMesh(spoilerGeo, materials.bodyPaint, 'onix-rear-spoiler'));
-
-  // Abas laterais do aerofólio envolvendo o topo do vidro traseiro
-  const spoilerEndplateGeo = new THREE.BoxGeometry(0.04, 0.18, 0.16);
-  for (const side of [-1, 1] as const) {
-    const endplate = createMesh(
-      spoilerEndplateGeo,
-      materials.bodyPaint,
-      side < 0 ? 'onix-spoiler-endplate-left' : 'onix-spoiler-endplate-right',
-    );
-    endplate.position.set(side * 0.625, 1.29, -1.56);
-    endplate.rotation.x = 0.55;
-    registerZone('spoiler', endplate);
-  }
-
-  // =========================================================================
-  // 14. VIDROS (PARA-BRISA, LATERAIS E VIGIA TRASEIRA)
-  // =========================================================================
-  // Para-brisa inclinado
-  const windshieldShape = new THREE.Shape();
-  windshieldShape.moveTo(0.95, 0.89);
-  windshieldShape.bezierCurveTo(0.74, 1.10, 0.48, 1.32, 0.25, 1.395);
-  windshieldShape.lineTo(0.22, 1.38);
-  windshieldShape.bezierCurveTo(0.45, 1.30, 0.70, 1.08, 0.91, 0.88);
-  windshieldShape.closePath();
-
-  const windshieldGeo = createSideExtrudedGeometry(windshieldShape, {
-    depth: 1.18,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.008,
-    bevelSegments: 3,
-    curveSegments: 20,
-  });
-  const windshield = createMesh(windshieldGeo, materials.glass, 'onix-windshield');
-  windshield.position.z = 0.015;
-  glassMeshes.push(windshield);
-  bodyGroup.add(windshield);
-
-  // Janelas laterais (formato contínuo esportivo com linha de cintura ascendente)
-  const sideWindowShape = new THREE.Shape();
-  sideWindowShape.moveTo(0.75, 0.92);
-  sideWindowShape.bezierCurveTo(0.52, 1.13, 0.32, 1.33, 0.16, 1.375);
-  sideWindowShape.bezierCurveTo(-0.30, 1.40, -0.82, 1.38, -1.24, 1.32);
-  sideWindowShape.quadraticCurveTo(-1.38, 1.18, -1.36, 1.00);
-  sideWindowShape.bezierCurveTo(-0.74, 0.95, 0.06, 0.92, 0.75, 0.92);
-
-  const sideWindowGeo = createSideExtrudedGeometry(sideWindowShape, {
-    depth: 0.025,
-    bevelEnabled: false,
-    curveSegments: 24,
-  });
-
-  for (const side of [-1, 1] as const) {
-    const sideGlass = createMesh(
-      sideWindowGeo,
-      materials.glass,
-      side < 0 ? 'onix-side-glass-left' : 'onix-side-glass-right',
-    );
-    sideGlass.position.x = side * 0.676;
-    sideGlass.rotation.z = side * 0.01;
-    glassMeshes.push(sideGlass);
-    bodyGroup.add(sideGlass);
-  }
-
-  // Vigia traseira (vidro da tampa)
-  const rearGlassShape = new THREE.Shape();
-  rearGlassShape.moveTo(-1.42, 1.355);
-  rearGlassShape.bezierCurveTo(-1.58, 1.24, -1.72, 1.10, -1.83, 0.975);
-  rearGlassShape.lineTo(-1.80, 0.96);
-  rearGlassShape.bezierCurveTo(-1.69, 1.08, -1.55, 1.22, -1.40, 1.34);
-  rearGlassShape.closePath();
-
-  const rearGlassGeo = createSideExtrudedGeometry(rearGlassShape, {
-    depth: 1.12,
-    bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.008,
-    bevelSegments: 2,
-    curveSegments: 18,
-  });
-  const rearGlass = createMesh(rearGlassGeo, materials.glass, 'onix-rear-glass');
-  rearGlass.position.z = -0.015;
-  glassMeshes.push(rearGlass);
-  bodyGroup.add(rearGlass);
-
-  // =========================================================================
-  // 15. FARÓIS PROJETORES AFILADOS + DRLs VERTICAIS EM L (ONIX RS)
-  // =========================================================================
-  const headlightShape = new THREE.Shape();
-  headlightShape.moveTo(0, 0);
-  headlightShape.quadraticCurveTo(0.14, 0.015, 0.29, 0.065);
-  headlightShape.quadraticCurveTo(0.32, 0.105, 0.25, 0.135);
-  headlightShape.bezierCurveTo(0.14, 0.125, 0.04, 0.095, -0.04, 0.055);
-  headlightShape.quadraticCurveTo(-0.04, 0.015, 0, 0);
-
-  const headlightHousingGeo = createFrontExtrudedGeometry(headlightShape, {
-    depth: 0.11,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.008,
-    bevelSegments: 2,
     curveSegments: 16,
   });
 
-  const headlightLensGeo = createFrontExtrudedGeometry(headlightShape, {
-    depth: 0.025,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.008,
-    bevelSegments: 3,
-    curveSegments: 16,
-  });
-
-  const projectorRingGeo = new THREE.CylinderGeometry(0.032, 0.034, 0.04, 20);
-  projectorRingGeo.rotateX(Math.PI / 2);
-
-  // DRL vertical em L no para-choque dianteiro
-  const drlLShape = new THREE.Shape();
-  drlLShape.moveTo(0, 0);
-  drlLShape.lineTo(0.085, 0);
-  drlLShape.lineTo(0.085, 0.024);
-  drlLShape.lineTo(0.024, 0.024);
-  drlLShape.lineTo(0.024, 0.145);
-  drlLShape.lineTo(0, 0.145);
-  drlLShape.closePath();
-
-  const drlLBeamGeo = createFrontExtrudedGeometry(drlLShape, {
-    depth: 0.018,
-    bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.003,
-    bevelSegments: 2,
-  });
-
-  const drlHousingGeo = new THREE.BoxGeometry(0.125, 0.185, 0.036);
-  const drlLensGeo = new THREE.BoxGeometry(0.11, 0.17, 0.014);
+  const mirrorStemGeo = new THREE.BoxGeometry(0.085, 0.032, 0.062);
+  const mirrorGlassGeo = new THREE.PlaneGeometry(0.135, 0.072);
 
   for (const side of [-1, 1] as const) {
     const label = side < 0 ? 'left' : 'right';
 
-    // Carcaça do farol principal
-    const housing = createMesh(
-      headlightHousingGeo,
-      materials.headlightHousing,
-      `onix-headlight-housing-${label}`,
-    );
-    housing.position.set(side * 0.48, 0.64, 1.945);
-    housing.scale.x = side;
-    housing.rotation.y = side * -0.28;
-    headlightHousingMeshes.push(housing);
-    bodyGroup.add(housing);
+    const stem = createMesh(mirrorStemGeo, materials.darkTrim, `onix-rs-mirror-stem-${label}`);
+    stem.position.set(side * 0.79, 0.955, 0.62);
+    stem.rotation.z = side * 0.24;
+    bodyGroup.add(stem);
 
-    // Canhão projetor interno + assinatura LED do farol
-    const projector = createMesh(
-      projectorRingGeo,
-      materials.headlightBeam,
-      `onix-headlight-projector-${label}`,
-    );
-    projector.position.set(side * 0.61, 0.70, 1.95);
-    projector.rotation.y = side * -0.22;
-    headlightBeamMeshes.push(projector);
-    bodyGroup.add(projector);
+    const cap = createMesh(mirrorCapGeo, materials.bodyPaint, `onix-rs-mirror-cap-${label}`);
+    cap.position.set(side * 0.815, 1.02, 0.60);
+    cap.scale.x = side;
+    cap.rotation.y = side * -0.18;
+    registerZone('mirrors', cap);
 
-    const browLedGeo = new THREE.BoxGeometry(0.24, 0.016, 0.016);
-    const browLed = createMesh(
-      browLedGeo,
-      materials.headlightBeam,
-      `onix-headlight-led-strip-${label}`,
+    const glassFace = createMesh(
+      mirrorGlassGeo,
+      materials.chrome,
+      `onix-rs-mirror-glass-${label}`,
+      false,
     );
-    browLed.position.set(side * 0.59, 0.665, 1.985);
-    browLed.rotation.y = side * -0.28;
-    browLed.rotation.z = side * 0.16;
+    glassFace.position.set(side * 0.915, 0.985, 0.53);
+    glassFace.rotation.y = Math.PI + side * -0.18;
+    bodyGroup.add(glassFace);
+  }
+
+  // =========================================================================
+  // 10. ZONA: REAR LOWER (DIFUSOR TRASEIRO RS + ALETAS + ESCAPAMENTO)
+  // =========================================================================
+  const rearLowerPatchGeo = createSurfacePatch(
+    ONIX_RS_STATIONS,
+    -1.97,
+    -1.88,
+    -0.88,
+    0.88,
+    'rear',
+    0.008,
+  );
+  // Recorte visual inferior complementado pelo difusor esculpido RS
+  const rearDiffuserShape = new THREE.Shape();
+  rearDiffuserShape.moveTo(-0.74, 0.45);
+  rearDiffuserShape.lineTo(0.74, 0.45);
+  rearDiffuserShape.quadraticCurveTo(0.78, 0.34, 0.71, 0.24);
+  rearDiffuserShape.lineTo(-0.71, 0.24);
+  rearDiffuserShape.quadraticCurveTo(-0.78, 0.34, -0.74, 0.45);
+
+  const rearDiffuserGeo = extrudeFrontProfile(rearDiffuserShape, {
+    depth: 0.14,
+    bevelThickness: 0.025,
+    bevelSize: 0.018,
+    bevelSegments: 3,
+    curveSegments: 18,
+  });
+  const rearDiffuser = createMesh(rearDiffuserGeo, materials.bodyPaint, 'onix-rs-rear-diffuser');
+  rearDiffuser.position.set(0, 0, -1.96);
+  registerZone('rearLower', rearDiffuser);
+
+  // Patch conformado na base traseira para envolver o difusor sem frestas
+  const rearLowerMesh = createMesh(rearLowerPatchGeo, materials.bodyPaint, 'onix-rs-rear-lower-patch');
+  rearLowerMesh.scale.set(0.96, 0.42, 1.0);
+  rearLowerMesh.position.set(0, 0.165, -0.012);
+  registerZone('rearLower', rearLowerMesh);
+
+  // 4 aletas verticais esportivas do difusor RS
+  const finGeo = new THREE.BoxGeometry(0.024, 0.145, 0.095);
+  for (const fx of [-0.36, -0.14, 0.14, 0.36]) {
+    const fin = createMesh(finGeo, materials.bodyPaint, `onix-rs-diffuser-fin-${fx}`);
+    fin.position.set(fx, 0.31, -2.015);
+    registerZone('rearLower', fin);
+  }
+
+  // Ponteira esportiva cromada saindo do difusor (lado direito)
+  const exhaustGeo = new THREE.CylinderGeometry(0.036, 0.04, 0.14, 20);
+  exhaustGeo.rotateX(Math.PI / 2);
+  const exhaustTip = createMesh(exhaustGeo, materials.chrome, 'onix-rs-exhaust-tip');
+  exhaustTip.position.set(0.49, 0.295, -2.01);
+  bodyGroup.add(exhaustTip);
+
+  const exhaustInnerGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.04, 16);
+  exhaustInnerGeo.rotateX(Math.PI / 2);
+  const exhaustInner = createMesh(exhaustInnerGeo, materials.darkTrim, 'onix-rs-exhaust-inner');
+  exhaustInner.position.set(0.49, 0.295, -2.068);
+  bodyGroup.add(exhaustInner);
+
+  // =========================================================================
+  // 11. ZONA: SPOILER (AEROFÓLIO PRONUNCIADO RS)
+  // =========================================================================
+  const spoilerProfile = new THREE.Shape();
+  spoilerProfile.moveTo(-1.31, 1.405);
+  spoilerProfile.bezierCurveTo(-1.46, 1.43, -1.61, 1.44, -1.72, 1.418);
+  spoilerProfile.lineTo(-1.70, 1.372);
+  spoilerProfile.bezierCurveTo(-1.58, 1.384, -1.43, 1.375, -1.32, 1.365);
+  spoilerProfile.closePath();
+
+  const spoilerGeo = extrudeSideProfile(spoilerProfile, {
+    depth: 1.22,
+    bevelThickness: 0.024,
+    bevelSize: 0.014,
+    bevelSegments: 4,
+    curveSegments: 20,
+  });
+  registerZone('spoiler', createMesh(spoilerGeo, materials.bodyPaint, 'onix-rs-spoiler-wing'));
+
+  // Abas laterais do aerofólio envolvendo o topo da vigia traseira
+  const endplateGeo = new THREE.BoxGeometry(0.038, 0.185, 0.165);
+  for (const side of [-1, 1] as const) {
+    const endplate = createMesh(
+      endplateGeo,
+      materials.bodyPaint,
+      side < 0 ? 'onix-rs-spoiler-endplate-left' : 'onix-rs-spoiler-endplate-right',
+    );
+    endplate.position.set(side * 0.615, 1.305, -1.56);
+    endplate.rotation.x = 0.56;
+    registerZone('spoiler', endplate);
+  }
+
+  // =========================================================================
+  // 12. VIDROS CURVOS (PARA-BRISA, LATERAIS CONFORMADAS E VIGIA TRASEIRA)
+  // =========================================================================
+  const windshieldGeo = createCurvedWindshield(0.97, 0.915, 0.70, 0.26, 1.405, 0.56, 0.058);
+  const windshield = createMesh(windshieldGeo, materials.glass, 'onix-rs-windshield', false);
+  glassMeshes.push(windshield);
+  bodyGroup.add(windshield);
+
+  const rearGlassGeo = createCurvedWindshield(-1.82, 0.995, 0.65, -1.36, 1.378, 0.54, 0.048);
+  const rearGlass = createMesh(rearGlassGeo, materials.glass, 'onix-rs-rear-glass', false);
+  glassMeshes.push(rearGlass);
+  bodyGroup.add(rearGlass);
+
+  const sideGlassR = createSurfacePatch(ONIX_RS_STATIONS, -1.32, 0.78, 0.06, 0.91, 'upperSide', 0.005);
+  const sideGlassL = createSurfacePatch(ONIX_RS_STATIONS, -1.32, 0.78, -0.91, -0.06, 'upperSide', 0.005);
+
+  const sideGlassMeshR = createMesh(sideGlassR, materials.glass, 'onix-rs-side-glass-right', false);
+  const sideGlassMeshL = createMesh(sideGlassL, materials.glass, 'onix-rs-side-glass-left', false);
+  glassMeshes.push(sideGlassMeshR, sideGlassMeshL);
+  bodyGroup.add(sideGlassMeshR, sideGlassMeshL);
+
+  // =========================================================================
+  // 13. FARÓIS PROJETORES AFILADOS + DRLs EM L (COM detailTextures.ts)
+  // =========================================================================
+  const headlightTex = createHeadlightTexture('onix-rs', false);
+  const headlightDetailMat = new THREE.MeshPhysicalMaterial({
+    map: headlightTex,
+    emissiveMap: headlightTex,
+    emissive: new THREE.Color('#dbeafe'),
+    emissiveIntensity: 0.45,
+    roughness: 0.1,
+    metalness: 0.15,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.5,
+  });
+
+  // DRL em L vertical no para-choque dianteiro
+  const drlLShape = new THREE.Shape();
+  drlLShape.moveTo(0, 0);
+  drlLShape.lineTo(0.088, 0);
+  drlLShape.lineTo(0.088, 0.022);
+  drlLShape.lineTo(0.022, 0.022);
+  drlLShape.lineTo(0.022, 0.145);
+  drlLShape.lineTo(0, 0.145);
+  drlLShape.closePath();
+
+  const drlLBeamGeo = extrudeFrontProfile(drlLShape, {
+    depth: 0.014,
+    bevelThickness: 0.003,
+    bevelSize: 0.002,
+    bevelSegments: 2,
+  });
+
+  const drlHousingGeo = new THREE.BoxGeometry(0.12, 0.18, 0.028);
+  const drlLensGeo = new THREE.BoxGeometry(0.108, 0.168, 0.01);
+
+  for (const side of [-1, 1] as const) {
+    const label = side < 0 ? 'left' : 'right';
+
+    // Painel interno texturizado do farol afilado (espelhado para manter seta externa)
+    const hlDetailGeo = createCurvedDetailPanel({
+      widthBottom: 0.34,
+      widthTop: 0.36,
+      height: 0.105,
+      curveZ: 0.042,
+      tiltZ: -0.028,
+      skewY: side * 0.022,
+      facing: 'front',
+      mirrorU: side < 0,
+    });
+    const hlDetail = createMesh(hlDetailGeo, headlightDetailMat, `onix-rs-headlight-detail-${label}`, false);
+    hlDetail.position.set(side * 0.56, 0.655, 2.09);
+    hlDetail.rotation.y = side * 0.34;
+    bodyGroup.add(hlDetail);
+
+    // Moldura / carcaça externa do farol (responde a headlightSmoke)
+    const hlBezelGeo = createCurvedDetailPanel({
+      widthBottom: 0.365,
+      widthTop: 0.385,
+      height: 0.12,
+      curveZ: 0.042,
+      tiltZ: -0.028,
+      skewY: side * 0.022,
+      facing: 'front',
+    });
+    const hlHousing = createMesh(hlBezelGeo, materials.headlightHousing, `onix-rs-headlight-housing-${label}`);
+    hlHousing.position.set(side * 0.56, 0.655, 2.082);
+    hlHousing.rotation.y = side * 0.34;
+    headlightHousingMeshes.push(hlHousing);
+    bodyGroup.add(hlHousing);
+
+    // Lente externa translúcida (responde a headlightSmoke sem esconder a textura)
+    const hlLens = createMesh(hlDetailGeo, materials.headlightLens, `onix-rs-headlight-lens-${label}`, false);
+    hlLens.position.set(side * 0.56, 0.655, 2.097);
+    hlLens.rotation.y = side * 0.34;
+    headlightLensMeshes.push(hlLens);
+    bodyGroup.add(hlLens);
+
+    // Filete LED superior do farol que acende forte quando showLightsOn = true
+    const browLedGeo = new THREE.BoxGeometry(0.27, 0.012, 0.012);
+    const browLed = createMesh(browLedGeo, materials.headlightBeam, `onix-rs-headlight-brow-${label}`, false);
+    browLed.position.set(side * 0.555, 0.695, 2.092);
+    browLed.rotation.y = side * 0.34;
+    browLed.rotation.z = side * 0.12;
     headlightBeamMeshes.push(browLed);
     bodyGroup.add(browLed);
 
-    // Lente externa translúcida do farol
-    const lens = createMesh(
-      headlightLensGeo,
-      materials.headlightLens,
-      `onix-headlight-lens-${label}`,
-    );
-    lens.position.set(side * 0.48, 0.64, 1.995);
-    lens.scale.x = side;
-    lens.rotation.y = side * -0.28;
-    headlightLensMeshes.push(lens);
-    bodyGroup.add(lens);
-
-    // DRL Vertical em L no para-choque
-    const drlHousing = createMesh(
-      drlHousingGeo,
-      materials.headlightHousing,
-      `onix-drl-housing-${label}`,
-    );
-    drlHousing.position.set(side * 0.71, 0.465, 1.995);
-    drlHousing.rotation.y = side * -0.28;
+    // DRL em L vertical nas laterais do para-choque dianteiro
+    const drlHousing = createMesh(drlHousingGeo, materials.headlightHousing, `onix-rs-drl-housing-${label}`);
+    drlHousing.position.set(side * 0.62, 0.435, 2.092);
+    drlHousing.rotation.y = side * 0.36;
     headlightHousingMeshes.push(drlHousing);
     bodyGroup.add(drlHousing);
 
-    const drlBeam = createMesh(
-      drlLBeamGeo,
-      materials.headlightBeam,
-      `onix-drl-beam-${label}`,
-    );
-    drlBeam.position.set(side * 0.75, 0.395, 2.008);
+    const drlBeam = createMesh(drlLBeamGeo, materials.headlightBeam, `onix-rs-drl-beam-${label}`, false);
+    drlBeam.position.set(side * 0.655, 0.368, 2.104);
     drlBeam.scale.x = -side;
-    drlBeam.rotation.y = side * -0.28;
+    drlBeam.rotation.y = side * 0.36;
     headlightBeamMeshes.push(drlBeam);
     bodyGroup.add(drlBeam);
 
-    const drlLens = createMesh(
-      drlLensGeo,
-      materials.headlightLens,
-      `onix-drl-lens-${label}`,
-    );
-    drlLens.position.set(side * 0.71, 0.465, 2.018);
-    drlLens.rotation.y = side * -0.28;
+    const drlLens = createMesh(drlLensGeo, materials.headlightLens, `onix-rs-drl-lens-${label}`, false);
+    drlLens.position.set(side * 0.62, 0.435, 2.11);
+    drlLens.rotation.y = side * 0.36;
     headlightLensMeshes.push(drlLens);
     bodyGroup.add(drlLens);
   }
 
   // =========================================================================
-  // 16. LANTERNAS TRASEIRAS HORIZONTAIS MODERNAS + BRAKE LIGHT
+  // 14. LANTERNAS HORIZONTAIS POLIGONAIS (COM detailTextures.ts) + EMBLEMA
   // =========================================================================
-  const taillightShape = new THREE.Shape();
-  taillightShape.moveTo(0, 0);
-  taillightShape.lineTo(0.36, -0.015);
-  taillightShape.quadraticCurveTo(0.41, 0.04, 0.37, 0.115);
-  taillightShape.lineTo(0.03, 0.105);
-  taillightShape.quadraticCurveTo(-0.02, 0.05, 0, 0);
-
-  const taillightGeo = createFrontExtrudedGeometry(taillightShape, {
-    depth: 0.055,
-    bevelEnabled: true,
-    bevelThickness: 0.014,
-    bevelSize: 0.01,
-    bevelSegments: 3,
-    curveSegments: 16,
+  const taillightTex = createTaillightTexture('onix-rs', false);
+  const taillightDetailMat = new THREE.MeshPhysicalMaterial({
+    map: taillightTex,
+    emissiveMap: taillightTex,
+    emissive: new THREE.Color('#ff2233'),
+    emissiveIntensity: 0.95,
+    roughness: 0.1,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.4,
   });
 
-  const rearReflectorGeo = new THREE.BoxGeometry(0.16, 0.026, 0.02);
+  const rearReflectorGeo = new THREE.BoxGeometry(0.16, 0.024, 0.018);
 
   for (const side of [-1, 1] as const) {
     const label = side < 0 ? 'left' : 'right';
 
-    const tail = createMesh(
-      taillightGeo,
-      materials.taillightLens,
-      `onix-taillight-${label}`,
-    );
-    tail.position.set(side * 0.34, 0.78, -2.01);
-    tail.scale.x = side;
-    tail.rotation.y = side * 0.16;
-    taillightMeshes.push(tail);
-    bodyGroup.add(tail);
+    const tlGeo = createCurvedDetailPanel({
+      widthBottom: 0.40,
+      widthTop: 0.43,
+      height: 0.115,
+      curveZ: 0.042,
+      tiltZ: 0.018,
+      skewY: side * 0.008,
+      facing: 'rear',
+      mirrorU: side < 0,
+    });
+    const tailDetail = createMesh(tlGeo, taillightDetailMat, `onix-rs-taillight-detail-${label}`, false);
+    tailDetail.position.set(side * 0.515, 0.84, -1.975);
+    tailDetail.rotation.y = side * -0.18;
+    bodyGroup.add(tailDetail);
+
+    // Filete luminoso de freio/posição na base da lanterna (responde a taillightSmoke/showLightsOn)
+    const tailBarGeo = new THREE.BoxGeometry(0.36, 0.016, 0.014);
+    const tailBar = createMesh(tailBarGeo, materials.taillightLens, `onix-rs-taillight-bar-${label}`, false);
+    tailBar.position.set(side * 0.515, 0.79, -1.988);
+    tailBar.rotation.y = side * -0.18;
+    taillightMeshes.push(tailBar);
+    bodyGroup.add(tailBar);
 
     // Refletor traseiro inferior no para-choque
-    const reflector = createMesh(
-      rearReflectorGeo,
-      materials.taillightLens,
-      `onix-rear-reflector-${label}`,
-    );
-    reflector.position.set(side * 0.62, 0.455, -2.025);
-    reflector.rotation.y = side * 0.18;
+    const reflector = createMesh(rearReflectorGeo, materials.taillightLens, `onix-rs-rear-reflector-${label}`, false);
+    reflector.position.set(side * 0.58, 0.485, -1.998);
+    reflector.rotation.y = side * -0.16;
     taillightMeshes.push(reflector);
     bodyGroup.add(reflector);
   }
 
   // Terceira luz de freio (brake light) central no aerofólio
-  const brakeLightGeo = new THREE.BoxGeometry(0.28, 0.024, 0.028);
-  const brakeLight = createMesh(brakeLightGeo, materials.taillightLens, 'onix-brake-light');
-  brakeLight.position.set(0, 1.375, -1.70);
+  const brakeLightGeo = new THREE.BoxGeometry(0.28, 0.022, 0.026);
+  const brakeLight = createMesh(brakeLightGeo, materials.taillightLens, 'onix-rs-brake-light', false);
+  brakeLight.position.set(0, 1.396, -1.725);
   taillightMeshes.push(brakeLight);
   bodyGroup.add(brakeLight);
 
   // Gravata Chevrolet traseira central
-  const rearBowtie = createMesh(bowtieTrimGeo, materials.darkTrim, 'onix-rear-bowtie');
-  rearBowtie.position.set(0, 0.84, -2.038);
-  rearBowtie.rotation.y = Math.PI;
-  rearBowtie.scale.set(0.85, 0.85, 0.7);
-  bodyGroup.add(rearBowtie);
+  const rearEmblemGeo = new THREE.PlaneGeometry(0.145, 0.145);
+  const rearEmblem = createMesh(rearEmblemGeo, chevyEmblemMat, 'onix-rs-rear-emblem', false);
+  rearEmblem.position.set(0, 0.865, -2.01);
+  rearEmblem.rotation.y = Math.PI;
+  bodyGroup.add(rearEmblem);
 
   // =========================================================================
-  // 17. MAÇANETAS DAS 4 PORTAS
+  // 15. MAÇANETAS DAS 4 PORTAS
   // =========================================================================
-  const handleGeo = new THREE.BoxGeometry(0.032, 0.032, 0.145);
+  const handleGeo = new THREE.BoxGeometry(0.028, 0.028, 0.14);
   const handleZs = [0.06, -0.74];
   for (const side of [-1, 1] as const) {
     for (let i = 0; i < handleZs.length; i++) {
       const handle = createMesh(
         handleGeo,
         materials.bodyPaint,
-        `onix-door-handle-${side < 0 ? 'l' : 'r'}-${i}`,
+        `onix-rs-door-handle-${side < 0 ? 'l' : 'r'}-${i}`,
       );
-      handle.position.set(side * 0.855, 0.825 + i * 0.015, handleZs[i]);
+      handle.position.set(side * 0.858, 0.855 + i * 0.018, handleZs[i]);
       registerBody(handle);
     }
   }
 
   // =========================================================================
-  // 18. PLACAS MERCOSUL (FRENTE E TRÁS)
+  // 16. PLACAS MERCOSUL (FRENTE E TRÁS NA TAMPA)
   // =========================================================================
-  const plateFrameGeo = new THREE.BoxGeometry(0.42, 0.145, 0.018);
-  const plateFaceGeo = new THREE.PlaneGeometry(0.40, 0.13);
+  const plateFrameGeo = new THREE.BoxGeometry(0.42, 0.142, 0.016);
+  const plateFaceGeo = new THREE.PlaneGeometry(0.40, 0.128);
 
   // Dianteira
-  const frontPlateFrame = createMesh(plateFrameGeo, materials.darkTrim, 'onix-front-plate-frame');
-  frontPlateFrame.position.set(0, 0.39, 2.066);
+  const frontPlateFrame = createMesh(plateFrameGeo, materials.darkTrim, 'onix-rs-front-plate-frame');
+  frontPlateFrame.position.set(0, 0.415, 2.156);
   bodyGroup.add(frontPlateFrame);
 
-  const frontPlate = createMesh(plateFaceGeo, materials.plateMat, 'onix-front-plate');
-  frontPlate.position.set(0, 0.39, 2.078);
+  const frontPlate = createMesh(plateFaceGeo, materials.plateMat, 'onix-rs-front-plate', false);
+  frontPlate.position.set(0, 0.415, 2.166);
   plateMeshes.push(frontPlate);
   bodyGroup.add(frontPlate);
 
-  // Traseira
-  const rearPlateFrame = createMesh(plateFrameGeo, materials.darkTrim, 'onix-rear-plate-frame');
-  rearPlateFrame.position.set(0, 0.585, -2.032);
+  // Traseira (na tampa do porta-malas)
+  const rearPlateFrame = createMesh(plateFrameGeo, materials.darkTrim, 'onix-rs-rear-plate-frame');
+  rearPlateFrame.position.set(0, 0.64, -2.005);
   bodyGroup.add(rearPlateFrame);
 
-  const rearPlate = createMesh(plateFaceGeo, materials.plateMat, 'onix-rear-plate');
-  rearPlate.position.set(0, 0.585, -2.043);
+  const rearPlate = createMesh(plateFaceGeo, materials.plateMat, 'onix-rs-rear-plate', false);
+  rearPlate.position.set(0, 0.64, -2.016);
   rearPlate.rotation.y = Math.PI;
   plateMeshes.push(rearPlate);
   bodyGroup.add(rearPlate);
 
   // =========================================================================
-  // 19. 4 WHEEL NODES DIRETAMENTE EM ROOT (FORA DE bodyGroup)
+  // 17. 4 WHEEL NODES DIRETAMENTE EM ROOT (FORA DE bodyGroup)
   // =========================================================================
   const wheelDefinitions: { name: string; pos: [number, number, number] }[] = [
-    { name: 'wheel-fl', pos: [-0.79, 0.31, 1.28] },
-    { name: 'wheel-fr', pos: [0.79, 0.31, 1.28] },
-    { name: 'wheel-rl', pos: [-0.79, 0.31, -1.27] },
-    { name: 'wheel-rr', pos: [0.79, 0.31, -1.27] },
+    { name: 'wheel-fl', pos: [-TRACK_HALF_X, WHEEL_RADIUS, FRONT_AXLE_Z] },
+    { name: 'wheel-fr', pos: [TRACK_HALF_X, WHEEL_RADIUS, FRONT_AXLE_Z] },
+    { name: 'wheel-rl', pos: [-TRACK_HALF_X, WHEEL_RADIUS, REAR_AXLE_Z] },
+    { name: 'wheel-rr', pos: [TRACK_HALF_X, WHEEL_RADIUS, REAR_AXLE_Z] },
   ];
 
   const wheelNodes: THREE.Group[] = wheelDefinitions.map(({ name, pos }) => {
@@ -1036,7 +1049,7 @@ export function buildOnixRs(materials: CarMaterialLibrary): BuiltCarModel {
     headlightBeamMeshes,
     taillightMeshes,
     plateMeshes,
-    wheelRadius: 0.31,
-    wheelWidth: 0.22,
+    wheelRadius: WHEEL_RADIUS,
+    wheelWidth: WHEEL_WIDTH,
   };
 }
