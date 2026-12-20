@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { Camera, SlidersHorizontal } from 'lucide-react';
 import { CameraBar } from './components/CameraBar';
+import { PhotoStudio } from './components/PhotoStudio';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CAR_MODELS, DEFAULT_CUSTOMIZATION, DEFAULT_WRAPS } from './data/presets';
@@ -19,6 +20,7 @@ export function App() {
   const sceneRef = useRef<StudioScene | null>(null);
   const initialConfigRef = useRef<CarCustomization>(createInitialConfig());
 
+  const [viewMode, setViewMode] = useState<'photo' | '3d'>('photo');
   const [config, setConfig] = useState<CarCustomization>(() =>
     createInitialConfig()
   );
@@ -31,19 +33,21 @@ export function App() {
     [config.model]
   );
 
-  // Initialize Three.js StudioScene once and guarantee clean dispose
+  // Initialize Three.js StudioScene when in 3D mode and guarantee clean dispose
   useEffect(() => {
+    if (viewMode !== '3d') return;
     const container = containerRef.current;
     if (!container) return;
 
-    const studio = new StudioScene(container, initialConfigRef.current);
+    const studio = new StudioScene(container, config);
     sceneRef.current = studio;
 
     return () => {
       studio.dispose();
       sceneRef.current = null;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode]);
 
   // Sync customization changes to the 3D scene
   useEffect(() => {
@@ -98,6 +102,14 @@ export function App() {
     }));
   }, []);
 
+  if (viewMode === 'photo') {
+    return (
+      <div className="h-screen w-screen overflow-hidden bg-zinc-950">
+        <PhotoStudio onSwitchTo3D={() => setViewMode('3d')} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100 select-none">
       {/* Main 3D Studio Viewport */}
@@ -115,6 +127,16 @@ export function App() {
           onScreenshot={handleScreenshot}
           onReset={handleReset}
         />
+
+        {/* Quick Button Back to Realistic Photo Mode */}
+        <button
+          type="button"
+          onClick={() => setViewMode('photo')}
+          className="absolute top-4 right-4 z-20 flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-600/90 hover:bg-emerald-500 px-3 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition cursor-pointer"
+        >
+          <Camera className="h-3.5 w-3.5" />
+          <span>Foto Realista (Gol G5)</span>
+        </button>
 
         {/* Floating Camera Bar */}
         <CameraBar
